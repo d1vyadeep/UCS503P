@@ -9,7 +9,7 @@ The full LEXIA application is located in [`LEXIA/`](LEXIA/). It contains the Rea
 
 ## Run locally
 
-1. Install Node.js **with npm** (the current machine has Node but no npm available).
+1. Install Node.js **with npm**.
 2. In `frontend/`, copy `.env.example` to `.env`. Add only the Supabase URL, publishable key, and Django service URL.
 3. Run `npm install` and `npm run dev` in `frontend/`.
 4. Install Python 3.11+ and create a virtual environment in `ai-service/`.
