@@ -1,0 +1,502 @@
+% LEXIA project report. Compile from this folder with tectonic.
+\documentclass[a4paper,openany]{tietreport}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{url}
+\usepackage{caption}
+\usepackage{graphicx}
+
+\TitlePageHeader{UCS503 Software Engineering Project Report}
+\ProjectTitle{LEXIA}
+\ProjectSubTitle{An AI Powered Accessibility Reading Platform for People with Dyslexia}
+\author{%
+  \texttt{1024170445} \quad Nandini Sharma, CSED \\
+  \texttt{1024170435} \quad Divyadeep Singh, CSED%
+}
+\TitlePageSubText{BE Third Year, Computer Science and Engineering}
+\AdvisorName{Mrs. Nisha Thakur}
+\TitlePageFooterText{%
+  \large Project Report \\[0.2cm]
+  \bfseries Computer Science and Engineering Department \\
+  Thapar Institute of Engineering and Technology, Patiala%
+}
+
+\newcommand{\Lexia}{\textbf{LEXIA}}
+\newcommand{\term}[1]{\textbf{#1}}
+\newcommand{\status}[1]{\textit{#1}}
+\renewcommand{\arraystretch}{1.2}
+\setlist[itemize]{leftmargin=0.7cm}
+\setlist[enumerate]{leftmargin=0.8cm}
+
+\begin{document}
+\maketitle
+
+\pagenumbering{roman}
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+LEXIA is a web-based accessibility reading platform intended to reduce reading fatigue and comprehension barriers for people with dyslexia and related reading difficulties. The application provides a calm reading workspace where a user can modify the font, text size, letter spacing, line spacing, page tint, and focus mode. It also provides AI-assisted text simplification at three levels, summarisation, browser-based read aloud controls, a personal article library, short practice activities, assessments, recommendations, and progress tracking.
+
+The implemented system uses a React frontend, a small Django AI service, Google Gemini for language transformations, Supabase for authentication and PostgreSQL storage, and the Web Speech API for browser-native speech synthesis. The frontend is deployed on Vercel and the AI service is deployed on Render. This report documents the problem context, system requirements, design, implementation modules, testing approach, current results, limitations, and future work. LEXIA is an assistive reading tool and is not intended to diagnose dyslexia or replace educational or clinical support.
+
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+We express our sincere gratitude to Mrs. Nisha Thakur for her guidance and support throughout the planning and development of this project. We also thank the Department of Computer Science and Engineering, Thapar Institute of Engineering and Technology, for providing the academic environment and resources needed to undertake this work.
+
+\tableofcontents
+\listoffigures
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Introduction}
+\section{Background and Context}
+Digital reading is central to academic and professional life, but conventional web pages can be difficult for readers who experience dyslexia, visual crowding, tracking fatigue, or vocabulary overload. Dense paragraphs, fixed typography, and a lack of pacing controls can increase cognitive effort and interrupt comprehension. Existing tools frequently solve only one part of the problem, such as text-to-speech or font enlargement, rather than offering an integrated and personalised reading workflow.
+
+\Lexia{} addresses this gap with an accessible web application. A user can enter or paste text, adapt the visual presentation, request a simpler version or summary, listen to the text, and save it for later. The project combines supportive reading controls with short skill-building activities so that reading assistance and practice are available in one interface.
+
+\subsection{Problem Statement}
+People with dyslexia and related reading challenges may experience eye-tracking fatigue, letter confusion, difficulty processing long sentences, and reduced confidence while reading digital material. Standard interfaces do not consistently allow the reader to control typography, contrast, line spacing, or reading pace. Furthermore, AI features must be integrated carefully so that credentials remain protected and transformed text does not introduce unsupported information. A secure web-based solution is therefore needed to combine adaptable presentation with language assistance while preserving the intended meaning of source material.
+
+\section{Project Objectives}
+The objectives of LEXIA are:
+\begin{itemize}
+  \item to provide a dyslexia-friendly reading environment with persistent visual preferences;
+  \item to simplify user-provided text at Basic, Easier, and Very Simple levels using a protected AI service;
+  \item to provide text summarisation and browser-based read aloud controls, including pause, resume, and stop;
+  \item to save articles, provide assessments and practice exercises, track progress, and protect personal data through Supabase authentication and Row Level Security policies.
+\end{itemize}
+
+\chapter{Methodology and Design}
+\section{Software Engineering Process and Schedule}
+The project follows an incremental development approach. Requirements, interface design, database design, and architecture were completed before the main reader workflow. The implementation then progressed through authentication, the adaptive reader, AI integration, assessment and practice features, deployment, and documentation. Each increment was selected so it could be demonstrated independently and evaluated with manual test cases.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{p{0.34\textwidth}*{12}{>{\centering\arraybackslash}p{0.033\textwidth}}}
+\toprule
+\textbf{Activity} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{10} & \textbf{11} & \textbf{12} \\
+\midrule
+Requirements and accessibility research & \checkmark & \checkmark & & & & & & & & & & \\
+UI design and data model & & \checkmark & \checkmark & & & & & & & & & \\
+Reader and authentication implementation & & & \checkmark & \checkmark & \checkmark & & & & & & & \\
+AI and speech integration & & & & & \checkmark & \checkmark & \checkmark & & & & & \\
+Assessment, practice, and progress & & & & & & \checkmark & \checkmark & \checkmark & & & & \\
+Integration, testing, and deployment & & & & & & & & \checkmark & \checkmark & \checkmark & & \\
+Documentation and final evaluation & & & & & & & & & & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\caption{LEXIA development schedule}
+\label{tab:gantt}
+\end{table}
+
+\section{System Architecture}
+LEXIA follows a client-service architecture. The React application handles navigation, visual accessibility controls, reading state, local browser speech synthesis, and direct interaction with Supabase. A separate Django service accepts authenticated AI requests, validates the Supabase JSON Web Token, checks text length and request fields, and then calls Gemini. This separation prevents the Gemini key and Supabase server-side credentials from being exposed to the browser.
+
+\subsection{High-Level Design}
+The high-level design describes how the user interacts with the reading platform and how the frontend, backend, artificial intelligence service, and database cooperate. Figure~\ref{fig:architecture} presents the UML component diagram and high-level system boundary. The reader interface uses the browser Web Speech API directly because speech is generated locally in the user's browser. Supabase Auth manages registration, sign-in, session tokens, and sign-out. Supabase PostgreSQL stores user-owned profiles, articles, assessment records, scores, and practice progress. Django remains responsible only for AI orchestration and does not send provider secrets to the frontend.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/architecture.png}
+  \caption{Component diagram and high-level architecture of LEXIA}
+  \label{fig:architecture}
+\end{figure}
+
+The core user goals are represented in the use-case diagram in Figure~\ref{fig:usecase}. The first delivery focused on authentication, preference controls, text input, simplification, summarisation, read aloud, and article storage. The current implementation also includes assessment and practice screens. Parent and teacher linked dashboards remain part of the data-model design and are a future extension rather than a completed user flow.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{assets/use-case.png}
+  \caption{Use-case diagram of the LEXIA reading assistance system}
+  \label{fig:usecase}
+\end{figure}
+
+\subsubsection{Use-Case Specifications}
+Tables~\ref{tab:uc1}--\ref{tab:uc7} document the detailed use-case templates (\texttt{UC-01} through \texttt{UC-07}) specifying actors, preconditions, main flows, postconditions, and alternate flows for the primary LEXIA functions.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-01 \\
+\textbf{Use Case Name} & Register / Login \\
+\textbf{Actor(s)} & User \\
+\textbf{Description} & Allows a new user to create an account or an existing user to log in to LEXIA. \\
+\textbf{Preconditions} & User is on the LEXIA website. \\
+\textbf{Main Flow} & 1. User selects Sign Up or Login. \newline 2. User enters required details (name, email, password). \newline 3. System validates the credentials. \newline 4. User is successfully registered/logged in. \\
+\textbf{Postconditions} & User gains access to their account. \\
+\textbf{Alternate Flow} & A1: Invalid credentials $\rightarrow$ system shows error message. \newline A2: Email already exists $\rightarrow$ system prompts user to login. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-01: Register / Login}
+\label{tab:uc1}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-02 \\
+\textbf{Use Case Name} & Manage Profile \& Preferences \\
+\textbf{Actor(s)} & User \\
+\textbf{Description} & Allows the user to view and update their profile information and reading preferences. \\
+\textbf{Preconditions} & User is logged in. \\
+\textbf{Main Flow} & 1. User opens profile/settings. \newline 2. User updates preferences (font, size, spacing, theme, etc.). \newline 3. System saves the changes. \newline 4. Updated settings are applied to the user interface. \\
+\textbf{Postconditions} & User's preferences are stored and reflected in the system. \\
+\textbf{Alternate Flow} & A1: Invalid input $\rightarrow$ system shows error message. \newline A2: User cancels changes $\rightarrow$ no updates are saved. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-02: Manage Profile \& Preferences}
+\label{tab:uc2}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-03 \\
+\textbf{Use Case Name} & Enter Text \\
+\textbf{Actor(s)} & User \\
+\textbf{Description} & Allows the user to input or paste the text they want to read and understand. \\
+\textbf{Preconditions} & User is logged in. \\
+\textbf{Main Flow} & 1. User navigates to the reading page. \newline 2. User pastes or types text into the input area. \newline 3. User clicks `Analyze' or selects a feature. \newline 4. System accepts the text and prepares it for processing. \\
+\textbf{Postconditions} & Text is successfully submitted for processing. \\
+\textbf{Alternate Flow} & A1: Text is empty $\rightarrow$ system prompts user to enter text. \newline A2: Text exceeds limit $\rightarrow$ system shows error message. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-03: Enter Text}
+\label{tab:uc3}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-04 \\
+\textbf{Use Case Name} & Simplify Text \\
+\textbf{Actor(s)} & User, Gemini API \\
+\textbf{Description} & Allows the user to get a simplified version of the input text using AI. \\
+\textbf{Preconditions} & User has entered text. \\
+\textbf{Main Flow} & 1. User clicks `Simplify'. \newline 2. System sends the text to Gemini API. \newline 3. Gemini API returns a simplified version. \newline 4. System displays the simplified text to the user. \\
+\textbf{Postconditions} & Simplified text is shown to the user. \\
+\textbf{Alternate Flow} & A1: API error $\rightarrow$ system shows error message. \newline A2: No response from API $\rightarrow$ user can retry. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-04: Simplify Text}
+\label{tab:uc4}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-05 \\
+\textbf{Use Case Name} & Summarize Text \\
+\textbf{Actor(s)} & User, Gemini API \\
+\textbf{Description} & Allows the user to get a summary of the input text using AI. \\
+\textbf{Preconditions} & User has entered text. \\
+\textbf{Main Flow} & 1. User clicks `Summarize'. \newline 2. System sends the text to Gemini API. \newline 3. Gemini API returns a summary. \newline 4. System displays the summary to the user. \\
+\textbf{Postconditions} & Summary is shown to the user. \\
+\textbf{Alternate Flow} & A1: API error $\rightarrow$ system shows error message. \newline A2: Empty or unclear text $\rightarrow$ system prompts for valid text. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-05: Summarize Text}
+\label{tab:uc5}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-06 \\
+\textbf{Use Case Name} & Explain Difficult Words \\
+\textbf{Actor(s)} & User, Gemini API \\
+\textbf{Description} & Allows the user to get simple explanations of difficult words with examples. \\
+\textbf{Preconditions} & User has text displayed. \\
+\textbf{Main Flow} & 1. User selects a difficult word. \newline 2. System sends the word and context to Gemini API. \newline 3. Gemini API returns an explanation (with example). \newline 4. System displays the explanation to the user. \\
+\textbf{Postconditions} & Word explanation is shown to the user. \\
+\textbf{Alternate Flow} & A1: No word selected $\rightarrow$ system prompts user to select a word. \newline A2: API error $\rightarrow$ system shows error message. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-06: Explain Difficult Words}
+\label{tab:uc6}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{0.22\textwidth} p{0.68\textwidth}}
+\toprule
+\textbf{Use Case ID} & UC-07 \\
+\textbf{Use Case Name} & Read Aloud \\
+\textbf{Actor(s)} & User \\
+\textbf{Description} & Allows the user to listen to the text using text-to-speech. \\
+\textbf{Preconditions} & Text is available on the reading page. \\
+\textbf{Main Flow} & 1. User clicks `Read Aloud'. \newline 2. System converts the text to speech using Web Speech API. \newline 3. Audio is played with controls (pause, resume, speed). \newline 4. User can stop or adjust the playback. \\
+\textbf{Postconditions} & Text is read aloud to the user. \\
+\textbf{Alternate Flow} & A1: Browser does not support speech $\rightarrow$ system shows error message. \newline A2: User stops playback $\rightarrow$ audio is paused. \\
+\bottomrule
+\end{tabular}
+\caption{Use-case template UC-07: Read Aloud}
+\label{tab:uc7}
+\end{table}
+
+\subsubsection{Behavioral and Interaction Diagrams}
+To model dynamic system behavior across the reading and assessment workflows, activity, swimlane, sequence, and collaboration diagrams are presented below. Figure~\ref{fig:activity} illustrates the step-by-step control flow for the Simplify Text workflow, including Django request validation and error-handling branches.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.68\textwidth]{assets/activity-simplify.png}
+  \caption{Activity diagram for the Simplify Text workflow}
+  \label{fig:activity}
+\end{figure}
+
+Figure~\ref{fig:swimlane} depicts the cross-component swimlane diagram for the Take Assessment use case across the user, React frontend, Django backend, Gemini service, and persistence layer. As noted for the sequence and class diagrams, the preliminary diagram labels the persistent node as SQLite whereas the deployed database is Supabase PostgreSQL.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/swimlane-assessment.png}
+  \caption{Swimlane diagram for the Take Assessment use case}
+  \label{fig:swimlane}
+\end{figure}
+
+Figure~\ref{fig:sequence} illustrates the time-ordered interactions of the protected simplify-text flow. In the deployed implementation, the storage component is Supabase PostgreSQL rather than the SQLite label in the preliminary diagram. The design principle remains the same: the frontend requests a transformation, Django validates the access token and request, Gemini returns a result, and user-owned content may be saved to the database.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{assets/sequence.png}
+  \caption{Sequence diagram for the Simplify Text use case}
+  \label{fig:sequence}
+\end{figure}
+
+Figure~\ref{fig:collaboration} presents the corresponding UML collaboration (communication) diagram for the Simplify Text workflow, highlighting the numbered method calls and return messages among \texttt{:ReadingInterface}, \texttt{:TextController}, \texttt{:GeminiAPI}, \texttt{:Database}, \texttt{:User}, and \texttt{:Article}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/collaboration.png}
+  \caption{Collaboration diagram for the Simplify Text use case}
+  \label{fig:collaboration}
+\end{figure}
+
+\subsection{Data Flow Diagrams}
+To complement the object-oriented UML views with structured data-flow modeling, Figures~\ref{fig:dfd0} and~\ref{fig:dfd1} depict the Level~0 (Context) and Level~1 Data Flow Diagrams of LEXIA.
+
+At Level~0 (Figure~\ref{fig:dfd0}), the entire LEXIA platform is modeled as a single central process (\texttt{0.0}) exchanging data with four external entities: the User (Student/Reader), Supabase Auth, the Google Gemini API, and the browser Web Speech API.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/dfd-level-0.png}
+  \caption{Level 0 Data Flow Diagram (Context Diagram) of LEXIA}
+  \label{fig:dfd0}
+\end{figure}
+
+At Level~1 (Figure~\ref{fig:dfd1}), process \texttt{0.0} is decomposed into five core subsystems: \texttt{1.0} User Authentication and Profile Management, \texttt{2.0} Adaptive Reading Workspace and Speech, \texttt{3.0} AI Text Simplification and Summarization, \texttt{4.0} Personal Article Library Management, and \texttt{5.0} Assessments, Practice, and Progress Tracking. Three persistent data stores (\texttt{D1} Profiles \& Preferences, \texttt{D2} Saved Articles, and \texttt{D3} Assessments \& Progress) represent the Supabase PostgreSQL tables while maintaining full data-flow balance with Level~0.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/dfd-level-1.png}
+  \caption{Level 1 Data Flow Diagram of LEXIA}
+  \label{fig:dfd1}
+\end{figure}
+
+\subsection{Technical Stack}
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.26\textwidth} p{0.62\textwidth}}
+\toprule
+\textbf{Technology} & \textbf{Role in LEXIA} \\
+\midrule
+React and Vite & Frontend component rendering, authenticated navigation, reader controls, library, assessments, practice, and progress screens. \\
+CSS and accessibility-first visual design & Calm colour palette, Lexend and Atkinson Hyperlegible typography choices, visible controls, responsive layout, and keyboard-friendly UI. \\
+Django and Python & Secure AI orchestration endpoints for simplification and summarisation. \\
+Google Gemini API & Generates simplified text and short summaries after server-side request validation. \\
+Supabase & Authentication, PostgreSQL database, user profiles, article records, assessments, scores, progress history, and Row Level Security. \\
+Web Speech API & Browser-native text-to-speech with pause, resume, and stop controls. \\
+Vercel and Render & Hosting for the React frontend and Django AI service respectively. \\
+\bottomrule
+\end{tabular}
+\caption{LEXIA technical stack}
+\label{tab:stack}
+\end{table}
+
+\section{Implementation Details}
+The system was built in small, demonstrable increments. The reader and authentication flow were implemented first because they deliver immediate value and establish the security boundary. Assessments, practice exercises, recommendations, reports, and progress features were then added as frontend modules backed by Supabase tables and migrations.
+
+\subsection{Module 1: Core Reading Functionality}
+The core module provides the main reading flow from authentication to adapted text. It includes the following functionality:
+\begin{enumerate}
+  \item \term{Authentication and user access:} Supabase Auth supports registration, sign-in, session handling, and sign-out. The application loads the profile and saved preferences after a valid session is established.
+  \item \term{Adaptive reader:} The user can paste text into the reading workspace. Atkinson Hyperlegible and Lexend are available font choices, together with controls for text size, letter spacing, page tint, line spacing, and focus mode.
+  \item \term{AI simplification and summarisation:} The user chooses Basic, Easier, or Very Simple and submits text to Django. The service accepts only valid levels, limits input to 20,000 characters, validates the access token through Supabase JWKS, and returns a safe failure message if the provider is unavailable. A separate endpoint produces a concise summary.
+  \item \term{Read aloud:} The Web Speech API reads the displayed text in the browser. The control changes to Pause while speech is active and to Resume while paused. A separate Stop control cancels the utterance.
+  \item \term{Personal library:} A user can save an article and open it later from the library. User-owned data is scoped to the authenticated account.
+\end{enumerate}
+
+The reader state chart in Figure~\ref{fig:statechart} describes the main interactive states. The state chart is a conceptual description of the reading session. The deployed UI implements the same essential behaviour: a signed-in user enters text, requests an AI action, receives a result or a safe error, and may read aloud or save the content.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\textwidth]{assets/state-chart.png}
+  \caption{State chart for a LEXIA reading session}
+  \label{fig:statechart}
+\end{figure}
+
+\subsection{Module 2: Assessments, Practice, and Progress}
+The secondary module extends the reader with skill-building features. Four assessment types are provided: Word Recognition, Spelling, Reading Passage, and Voice Reading. Each assessment has different prompts and answer options rather than a shared question set. A session shows progress, records the selected answers, calculates a percentage, and attempts to save an assessment record and score.
+
+Practice assignments are organised by skill categories such as letter reversal, vowel blending, sight words, and reading fluency. Each drill presents a short multiple-choice sequence and writes the resulting score to \texttt{progress\_history}. The Progress screen combines saved practice scores with completed assessment scores and displays recent results as an accessible list of labelled progress bars. Recommendations guide the user toward appropriate practice categories.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.28\textwidth} p{0.58\textwidth}}
+\toprule
+\textbf{Feature} & \textbf{Implemented behaviour} \\
+\midrule
+Assessments & Distinct question sets for Word Recognition, Spelling, Reading Passage, and Voice Reading; progress indicator and submission flow. \\
+Practice assignments & Eight short interactive exercises covering reversals, vowels, sight words, rhyme, sentences, sequencing, and guided reading. \\
+Recommendations & Practice suggestions shown after an assessment result; current rules are transparent and skill-oriented. \\
+Progress & Loads saved assessment and practice data for the signed-in student and displays the latest and recent scores. \\
+Accessibility switch & Persistent on/off switch that applies saved accessibility settings across the application. \\
+\bottomrule
+\end{tabular}
+\caption{Secondary implementation features}
+\label{tab:secondary}
+\end{table}
+
+\chapter{Coding and Implementation}
+\section{Structural System Design}
+The persistent data model is implemented in Supabase PostgreSQL. The most important entities are \texttt{profiles}, \texttt{articles}, \texttt{assessments}, \texttt{answers}, \texttt{scores}, \texttt{recommendations}, \texttt{progress\_history}, and \texttt{student\_links}. Foreign-key relationships ensure that an article, assessment, answer, or progress record remains associated with the correct authenticated profile. Row Level Security policies limit a student to their own records and provide read access to a linked parent or teacher only after an approved relationship exists.
+
+\subsection{Class Diagram}
+Figure~\ref{fig:class} records the conceptual class diagram and object relationships for the reading workflow. It explains the relationship among a user, preferences, articles, reading history, reader interface, speech service, authentication service, and the text controller. In the implementation, the conceptual data classes are realised as Supabase tables and the controller responsibilities are split between React and Django. The preliminary diagram uses the term SQLite for its conceptual database node; the deployed persistence layer is Supabase PostgreSQL.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/class-diagram.png}
+  \caption{Class diagram for the LEXIA reading workflow}
+  \label{fig:class}
+\end{figure}
+
+\subsection{Component Diagram and Deployment Design}
+The UML component diagram in Figure~\ref{fig:architecture} also defines the deployment boundary: the React static site is deployed to Vercel, the Django AI service is deployed to Render, Supabase hosts authentication and PostgreSQL data, Gemini remains an external language model provider, and the Web Speech API runs inside a supported browser. All browser-to-service communication is over HTTPS. The frontend contains no Gemini key, Django secret, or Supabase service-role key.
+
+\section{Subsystem Implementation Details}
+\subsection{Authentication and Role-Based Access}
+Registration and login are handled by Supabase Auth. Each authenticated user has a profile record with a role of student, parent or guardian, or teacher. The React application waits for a valid session before showing protected views. Django accepts an access token only in the Authorization header, retrieves the appropriate signing key through Supabase JWKS, and rejects missing, invalid, or expired tokens before calling Gemini.
+
+\subsection{Reader, AI, and Speech Subsystems}
+The reader controls are local React state backed by profile preferences. Simplification and summary calls use separate Django endpoints. Both endpoints validate JSON payloads, reject empty or oversized text, and return a generic retry-friendly message if Gemini fails. Read aloud deliberately remains in the browser through the Web Speech API so no audio recording needs to be stored by default.
+
+\subsection{User Interface Evidence}
+The dashboard presents an uncluttered route into the reader, assessment, practice, and progress views. The accessibility switch can be enabled or disabled and the selected preferences remain tied to the user's profile.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{assets/dashboard.png}
+  \caption{LEXIA dashboard and accessible navigation}
+  \label{fig:dashboard}
+\end{figure}
+
+\chapter{Results and Evaluation}
+\section{Testing Methodology}
+Testing is organised at four levels. First, manual feature tests verify that the UI responds correctly to state changes such as changing a font, pausing speech, selecting an answer, or saving an article. Second, integration tests verify the protected frontend-to-Django AI request path. Third, database checks verify that authentication and Row Level Security scope data to the signed-in user. Finally, accessibility checks cover keyboard reachability, visible focus, readable typography, form labels, clear button state, and safe error feedback.
+
+The test cases prepared for the project cover registration and login, adaptive reading settings, AI simplification and summary, read aloud controls, article library behaviour, and practice and progress recording. The following table distinguishes verified implementation behaviour from metrics that require a controlled pilot rather than reporting unmeasured values as completed results.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.28\textwidth} p{0.25\textwidth} p{0.33\textwidth}}
+\toprule
+\textbf{Area} & \textbf{Current status} & \textbf{Evaluation method} \\
+\midrule
+Authentication and protected routes & Implemented & Create a test account; confirm login state and protected navigation. \\
+Reader settings and focus mode & Implemented & Change settings, refresh the page, and confirm preferences are restored. \\
+AI simplification and summary & Implemented subject to service availability & Submit valid text at each level; test error feedback for an unavailable provider. \\
+Read aloud controls & Implemented where browser support is available & Start, pause, resume, and stop an utterance in a supported browser. \\
+Library, assessments, and practice saving & Implemented subject to database migrations & Save records with a signed-in user and verify the records appear in the relevant screen. \\
+Parent and teacher linked dashboard & Planned & Validate after the student-link workflow and role-specific views are added. \\
+\bottomrule
+\end{tabular}
+\caption{Implementation status and test approach}
+\label{tab:teststatus}
+\end{table}
+
+\section{Performance Metrics}
+The proposal defines a target median end-to-end simplification latency of at most three seconds for an article of up to 800 words. This target should be measured with a stable Gemini configuration and a non-sleeping service instance. Since the current deployment can use a free hosting tier that spins down after inactivity, a cold-start delay must not be treated as normal AI processing time. No fabricated latency, usability, or readability measurements are reported in this document.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.30\textwidth} p{0.32\textwidth} p{0.25\textwidth}}
+\toprule
+\textbf{Metric} & \textbf{Target or method} & \textbf{Current evidence} \\
+\midrule
+AI request latency & Median $\leq$ 3 seconds for a standard article after warm-up & Target defined; controlled measurement pending. \\
+Readability change & Compare source and output using Flesch-Kincaid Grade Level & Measurement plan defined; dataset evaluation pending. \\
+Task completion & Complete reader, save, drill, and assessment scenarios & Feature test cases prepared for manual execution. \\
+Accessibility & Keyboard, focus, labels, contrast, and readable settings review & Implemented controls ready for audit and user feedback. \\
+Usability & Pilot survey with student volunteers; SUS target of 80 or higher & Pilot study pending. \\
+\bottomrule
+\end{tabular}
+\caption{Evaluation metrics and current evidence}
+\label{tab:metrics}
+\end{table}
+
+\section{Analysis}
+The project has achieved the principal engineering objective of providing an end-to-end, deployable reading workflow. The user-facing application is available on Vercel, while the protected AI service is independently hosted on Render. The system avoids exposing sensitive service credentials to the frontend and uses authenticated calls for AI requests. The design has also expanded beyond the original reader slice with structured practice, assessments, reports, and progress views.
+
+The main limitations are appropriately separated from completed functionality. AI output depends on the configured Gemini model, valid API key, quota, and network availability. Text-to-speech depends on browser support and installed voices. Practice and assessment persistence requires the supplied Supabase migrations to be applied. Linked parent and teacher dashboards, contextual difficult-word explanations, file uploads, automated test suites, and formal usability measurement require further implementation or evaluation. These limitations are documented so that the reported scope remains accurate.
+
+\chapter{Conclusion}
+\section{Summary of Work}
+LEXIA delivers an accessibility-focused reading platform that combines adaptable typography, AI-assisted simplification and summaries, browser speech controls, article saving, assessments, practice exercises, recommendations, and progress display. The project uses a modular frontend, secure AI service, and hosted authentication and database platform, which makes the components independently deployable and maintainable.
+
+\section{Key Findings}
+\begin{itemize}
+  \item A reading interface can provide meaningful assistance without requiring a separate desktop application or storing audio by default.
+  \item Keeping Gemini and Supabase server-side credentials outside the browser is essential for a safe web deployment.
+  \item Accessible controls need clear state labels: pause/resume speech, a persistent accessibility switch, and an empty-state explanation for progress all reduce ambiguity.
+  \item Separating immediate reader support from structured assessments and practice makes the product easier to build and demonstrate incrementally.
+\end{itemize}
+
+\section{Future Work and Recommendations}
+The next development cycle should add contextual difficult-word explanations, document upload support, a complete reading-history view, and a role-specific parent or teacher dashboard with approved student links. The recommendation engine can be upgraded from transparent rule-based suggestions to Gemini-generated feedback only after suitable safeguards, evaluation criteria, and data-handling decisions are in place. The test suite should be extended with React component tests, Django endpoint tests, Supabase Row Level Security tests, and accessibility automation. A pilot study should then measure latency, readability improvement, task completion, and perceived usability with consented participants.
+
+\section{Final Remarks}
+The project demonstrates how web engineering and carefully bounded AI services can be combined to make reading tools more adaptable and less intimidating. The most important next step is not to add complexity without evidence, but to validate the current interface with users, measure its effects, and refine it based on real accessibility feedback.
+
+\begin{thebibliography}{9}
+\bibitem{react} Meta Open Source. \emph{React Documentation}. \url{https://react.dev/}.
+\bibitem{django} Django Software Foundation. \emph{Django Documentation}. \url{https://docs.djangoproject.com/}.
+\bibitem{supabase} Supabase. \emph{Supabase Documentation}. \url{https://supabase.com/docs}.
+\bibitem{gemini} Google AI for Developers. \emph{Gemini API Documentation}. \url{https://ai.google.dev/gemini-api/docs}.
+\bibitem{speech} MDN Web Docs. \emph{Web Speech API}. \url{https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API}.
+\bibitem{wcag} W3C. \emph{Web Content Accessibility Guidelines WCAG 2.2}. \url{https://www.w3.org/TR/WCAG22/}.
+\end{thebibliography}
+
+\end{document}
